@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Jurnal Guru | 3D Creative</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Loader Overlay */
+        #loader {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 255, 255, 0.8); z-index: 9999;
+            backdrop-filter: blur(4px); flex-direction: column; justify-content: center; align-items: center;
+        }
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1); width: 50px; height: 50px; border-radius: 50%;
+            border-left-color: #2563eb; animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* Custom Toast Alert */
+        #toast-container { position: fixed; top: 20px; right: 20px; z-index: 10000; display: flex; flex-direction: column; gap: 10px; }
+        .toast {
+            min-width: 300px; padding: 16px; border-radius: 8px; color: white; display: flex; align-items: center; gap: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1); transform: translateX(120%); transition: transform 0.3s ease-in-out;
+        }
+        .toast.show { transform: translateX(0); }
+        .toast.success { background-color: #10b981; }
+        .toast.error { background-color: #ef4444; }
+
+        /* Print Styles */
+        @media print {
+            body { background: white; margin: 0; padding: 0; }
+            #sidebar, #topbar, #mobile-menu-btn, .no-print { display: none !important; }
+            #main-content { margin: 0 !important; padding: 0 !important; width: 100% !important; }
+            #print-area { display: block !important; font-family: Arial, Helvetica, sans-serif !important; padding: 0 !important; }
+            #app-container { display: none !important; } /* Sembunyikan form UI saat print */
+            @page { size: A4 landscape; margin: 10mm; } /* Margin halaman diperkecil menjadi 10mm */
+            table { width: 100%; border-collapse: collapse; }
+            th, td { border: 1px solid black; padding: 8px; text-align: left; font-size: 12px; }
+            th { background-color: #f3f4f6 !important; -webkit-print-color-adjust: exact; }
+            .kop-surat { text-align: center; margin-bottom: 10px; } /* Garis dihilangkan dan jarak dipersempit */
+        }
+
+        /* Sidebar Transition for Mobile */
+        #sidebar { transition: transform 0.3s ease-in-out; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden text-gray-800">
+
+    <!-- MASUKKAN URL APP SCRIPT ANDA DI SINI -->
+    <script>
+        // GANTI URL INI DENGAN URL WEB APP GOOGLE APPS SCRIPT ANDA
+        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz3Lfy_PGOgMfqwtuP5zkLpzi2i2gSvCufw7atRkWtoSUtHNTGsTlcSsGDDb86XbmNr/exec"; 
+    </script>
+
+    <!-- Loader -->
+    <div id="loader">
+        <div class="spinner"></div>
+        <p class="mt-4 text-gray-600 font-medium" id="loader-text">Memproses data...</p>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container"></div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="bg-slate-800 text-white w-64 flex-shrink-0 absolute md:relative z-40 h-full transform -translate-x-full md:translate-x-0 shadow-xl">
+        <div class="p-6 flex items-center gap-3 border-b border-slate-700">
+            <div class="bg-blue-600 p-2 rounded-lg"><i class="fas fa-book-open text-xl"></i></div>
+            <h1 class="text-xl font-bold tracking-wider">EduJournal</h1>
+        </div>
+        <div class="p-4">
+            <p class="text-xs text-slate-400 mb-4 uppercase tracking-wider font-semibold px-2">Menu Utama</p>
+            <nav class="space-y-2">
+                <button onclick="switchTab('identitas')" id="nav-identitas" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg bg-blue-600 text-white transition-colors text-left">
+                    <i class="fas fa-school w-5 text-center"></i> Identitas Sekolah
+                </button>
+                <button onclick="switchTab('jurnal')" id="nav-jurnal" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-slate-300 hover:bg-slate-700 hover:text-white transition-colors text-left">
+                    <i class="fas fa-edit w-5 text-center"></i> Isi Jurnal Guru
+                </button>
+                <button onclick="switchTab('rekap')" id="nav-rekap" class="w-full flex items-center gap-3 px-4 py-3 rounded-lg text-slate-300 hover:bg-slate-700 hover:text-white transition-colors text-left">
+                    <i class="fas fa-table w-5 text-center"></i> Rekap Jurnal
+                </button>
+            </nav>
+        </div>
+    </aside>
+
+    <!-- Overlay for Mobile Sidebar -->
+    <div id="sidebar-overlay" onclick="toggleSidebar()" class="fixed inset-0 bg-black bg-opacity-50 z-30 hidden md:hidden"></div>
+
+    <!-- Main Content -->
+    <main id="main-content" class="flex-1 flex flex-col h-full overflow-hidden relative">
+        <!-- Topbar Mobile -->
+        <header id="topbar" class="bg-white shadow-sm px-4 py-3 flex items-center justify-between md:hidden z-20">
+            <div class="font-bold text-lg text-slate-800 flex items-center gap-2">
+                <i class="fas fa-book-open text-blue-600"></i> EduJournal
+            </div>
+            <button onclick="toggleSidebar()" id="mobile-menu-btn" class="text-gray-600 focus:outline-none p-2 rounded-md hover:bg-gray-100">
+                <i class="fas fa-bars text-xl"></i>
+            </button>
+        </header>
+
+        <!-- App Container (Scrollable) -->
+        <div id="app-container" class="flex-1 overflow-y-auto p-4 md:p-8">
+            
+            <!-- SECTION: IDENTITAS SEKOLAH -->
+            <section id="sec-identitas" class="max-w-4xl mx-auto block">
+                <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden mb-6">
+                    <div class="bg-blue-600 p-6 text-white">
+                        <h2 class="text-2xl font-bold mb-2">Aplikasi Jurnal Guru</h2>
+                        <p class="text-blue-100 text-sm">Aplikasi ini dirancang untuk memudahkan guru dalam mencatat administrasi kegiatan belajar mengajar harian. Data tersimpan aman di Google Sheets.</p>
+                    </div>
+                    <div class="p-6">
+                        <h3 class="text-lg font-semibold mb-4 text-gray-700 border-b pb-2"><i class="fas fa-university mr-2"></i>Pengaturan Identitas</h3>
+                        <form id="form-identitas" onsubmit="saveIdentitas(event)">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Nama Sekolah</label>
+                                    <input type="text" id="id_sekolah" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Kabupaten/Kota</label>
+                                    <input type="text" id="id_kabkota" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Tahun Ajaran</label>
+                                    <input type="text" id="id_tahun" placeholder="Contoh: 2026/2027" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Semester</label>
+                                    <select id="id_semester" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                                        <option value="Ganjil">Ganjil</option>
+                                        <option value="Genap">Genap</option>
+                                    </select>
+                                </div>
+                                <div class="mt-4 md:col-span-2 border-t pt-4">
+                                    <h4 class="text-sm font-semibold text-gray-600 mb-3">Pengesahan (Untuk Cetak)</h4>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Nama Kepala Sekolah</label>
+                                    <input type="text" id="id_kepsek" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">NIP Kepala Sekolah</label>
+                                    <input type="text" id="id_nipkepsek" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Nama Wali Kelas / Guru</label>
+                                    <input type="text" id="id_walikelas" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">NIP Wali Kelas / Guru</label>
+                                    <input type="text" id="id_nipwalikelas" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+                                </div>
+                            </div>
+                            <div class="mt-6 flex justify-end">
+                                <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-6 rounded-lg transition-colors shadow-sm flex items-center gap-2">
+                                    <i class="fas fa-save"></i> Simpan Identitas
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECTION: ISI JURNAL -->
+            <section id="sec-jurnal" class="max-w-4xl mx-auto hidden">
+                <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div class="p-6 border-b border-gray-100 flex justify-between items-center bg-slate-50">
+                        <h2 class="text-xl font-bold text-gray-800" id="form-jurnal-title"><i class="fas fa-pen-to-square text-blue-600 mr-2"></i>Isi Jurnal Baru</h2>
+                        <button type="button" id="btn-batal-edit" onclick="resetFormJurnal()" class="hidden text-sm text-red-500 hover:text-red-700 font-medium">Batal Edit</button>
+                    </div>
+                    <div class="p-6">
+                        <form id="form-jurnal" onsubmit="saveJurnal(event)">
+                            <input type="hidden" id="jur_id"> <!-- Hidden ID for Editing -->
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Tanggal</label>
+                                    <input type="date" id="jur_tgl" required onchange="formatTglDisplay()" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                                    <p id="jur_tgl_display" class="text-xs text-blue-600 mt-1 font-medium"></p>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Kelas</label>
+                                    <input type="text" id="jur_kelas" placeholder="Contoh: 1A / VII B" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Jam Ke-</label>
+                                    <input type="text" id="jur_jam" placeholder="Contoh: 1-2 atau 07.30 - 09.00" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Mata Pelajaran</label>
+                                    <input type="text" id="jur_mapel" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Materi Pelajaran</label>
+                                    <textarea id="jur_materi" rows="2" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Uraian Kegiatan / Asesmen</label>
+                                    <textarea id="jur_uraian" rows="3" required class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Refleksi / Catatan Guru</label>
+                                    <textarea id="jur_refleksi" rows="2" placeholder="Kendala, pencapaian, dll" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Absensi (Siswa Tidak Hadir)</label>
+                                    <textarea id="jur_absensi" rows="2" placeholder="Nihil, atau nama siswa" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></textarea>
+                                </div>
+                            </div>
+                            <div class="mt-6 flex justify-end">
+                                <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-6 rounded-lg transition-colors shadow-sm flex items-center gap-2">
+                                    <i class="fas fa-paper-plane"></i> Simpan Jurnal
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECTION: REKAP JURNAL -->
+            <section id="sec-rekap" class="max-w-6xl mx-auto hidden">
+                <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                    <div class="p-6 border-b border-gray-100 bg-slate-50 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                        <h2 class="text-xl font-bold text-gray-800"><i class="fas fa-list-check text-blue-600 mr-2"></i>Rekap Jurnal Guru</h2>
+                        <button onclick="printRekap()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2">
+                            <i class="fas fa-print"></i> Cetak / PDF
+                        </button>
+                    </div>
+                    
+                    <!-- Filter Area -->
+                    <div class="p-4 border-b border-gray-100 bg-white">
+                        <div class="flex flex-wrap items-end gap-4">
+                            <div>
+                                <label class="block text-xs font-medium text-gray-500 mb-1">Mulai Tanggal</label>
+                                <input type="date" id="filter_start" class="px-3 py-1.5 border border-gray-300 rounded-md text-sm outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-gray-500 mb-1">Sampai Tanggal</label>
+                                <input type="date" id="filter_end" class="px-3 py-1.5 border border-gray-300 rounded-md text-sm outline-none focus:border-blue-500">
+                            </div>
+                            <button onclick="loadRekap()" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-1.5 rounded-md text-sm transition">Tampilkan</button>
+                            <button onclick="resetFilter()" class="bg-gray-200 hover:bg-gray-300 text-gray-700 px-4 py-1.5 rounded-md text-sm transition">Reset</button>
+                        </div>
+                    </div>
+
+                    <!-- Table Container -->
+                    <div class="overflow-x-auto p-4">
+                        <table class="w-full text-sm text-left text-gray-600">
+                            <thead class="text-xs text-gray-700 uppercase bg-gray-50">
+                                <tr>
+                                    <th class="px-4 py-3 rounded-l-lg">Tanggal</th>
+                                    <th class="px-4 py-3">Kelas</th>
+                                    <th class="px-4 py-3">Jam</th>
+                                    <th class="px-4 py-3">Mata Pelajaran</th>
+                                    <th class="px-4 py-3">Materi</th>
+                                    <th class="px-4 py-3">Kegiatan</th>
+                                    <th class="px-4 py-3 rounded-r-lg text-center">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-rekap-body">
+                                <!-- Data akan dimuat melalui JS -->
+                                <tr><td colspan="6" class="text-center py-8 text-gray-400">Silakan klik 'Tampilkan' untuk memuat data.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+
+        <!-- Footer -->
+        <footer class="bg-white border-t border-gray-200 py-3 text-center text-xs text-gray-500 no-print z-10">
+            Hak Cipta &copy; <script>document.write(new Date().getFullYear())</script> <strong>3D Creative</strong>. Hak Cipta Dilindungi Undang-Undang.
+        </footer>
+    </main>
+
+    <!-- AREA CETAK (Disembunyikan kecuali saat Print) -->
+    <div id="print-area" class="hidden bg-white" style="font-family: Arial, Helvetica, sans-serif;">
+        <div class="kop-surat">
+            <h1 id="p_namasekolah" class="text-2xl font-bold uppercase m-0 leading-tight">NAMA SEKOLAH</h1>
+        </div>
+        
+        <h2 class="text-center text-xl font-bold mb-6">JURNAL PELAKSANAAN PEMBELAJARAN</h2>
+        
+        <div class="flex justify-between mb-4 text-sm font-semibold">
+            <div>
+                <p>Nama Guru / Wali : <span id="p_namaguru"></span></p>
+            </div>
+            <div class="text-right">
+                <p>Tahun Ajaran : <span id="p_tahun"></span></p>
+                <p>Semester : <span id="p_semester"></span></p>
+            </div>
+        </div>
+
+        <table class="w-full mb-8">
+            <thead>
+                <tr>
+                    <th width="3%">No</th>
+                    <th width="12%">Hari/Tanggal</th>
+                    <th width="8%">Kelas</th>
+                    <th width="8%">Jam Ke</th>
+                    <th width="15%">Mata Pelajaran</th>
+                    <th width="20%">Materi</th>
+                    <th width="20%">Uraian Kegiatan</th>
+                    <th width="7%">Absensi</th>
+                    <th width="7%">Catatan</th>
+                </tr>
+            </thead>
+            <tbody id="p_table_body">
+                <!-- Data cetak dimasukkan via JS -->
+            </tbody>
+        </table>
+
+        <div class="flex justify-between mt-12 text-sm">
+            <div class="text-center w-64">
+                <p class="mb-16">Mengetahui,<br>Kepala Sekolah</p>
+                <p class="font-bold" id="p_ttd_kepsek"></p>
+                <p>NIP. <span id="p_ttd_nipkepsek"></span></p>
+            </div>
+            <div class="text-center w-64">
+                <p class="mb-16"><span id="p_ttd_lokasi"></span>, <span id="p_ttd_tgl"></span><br>Guru Mata Pelajaran</p>
+                <p class="font-bold" id="p_ttd_guru"></p>
+                <p>NIP. <span id="p_ttd_nipguru"></span></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL KONFIRMASI HAPUS -->
+    <div id="modal-delete" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex justify-center items-center backdrop-blur-sm">
+        <div class="bg-white rounded-xl shadow-xl p-6 max-w-sm w-full mx-4 transform transition-all scale-95 opacity-0" id="modal-delete-content">
+            <div class="text-center">
+                <i class="fas fa-exclamation-triangle text-4xl text-red-500 mb-4"></i>
+                <h3 class="text-lg font-bold text-gray-800 mb-2">Hapus Data?</h3>
+                <p class="text-sm text-gray-500 mb-6">Data jurnal yang dihapus tidak dapat dikembalikan. Anda yakin?</p>
+                <div class="flex justify-center gap-3">
+                    <button onclick="closeModalDelete()" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-lg text-sm font-medium transition">Batal</button>
+                    <button id="btn-confirm-delete" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-medium transition shadow-sm">Ya, Hapus</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // State Management
+        let appData = {
+            identitas: null,
+            jurnals: []
+        };
+        let deleteTargetId = null;
+
+        // Initialize App
+        document.addEventListener('DOMContentLoaded', () => {
+            // Set tanggal hari ini sebagai default di form jurnal
+            document.getElementById('jur_tgl').valueAsDate = new Date();
+            formatTglDisplay();
+            
+            // Set tanggal filter default (Bulan ini)
+            const date = new Date();
+            const firstDay = new Date(date.getFullYear(), date.getMonth(), 1);
+            document.getElementById('filter_start').valueAsDate = firstDay;
+            document.getElementById('filter_end').valueAsDate = date;
+
+            // Inisialisasi Sistem (buat sheet dll jika belum ada) dan Ambil data awal
+            initSystem();
+        });
+
+        // --- Core Functions (API Calls) ---
+        
+        async function fetchAPI(action, payload = null, method = 'GET') {
+            if (SCRIPT_URL === "ISI_DENGAN_URL_WEB_APP_ANDA_DISINI") {
+                showToast("Error: SCRIPT_URL belum disetting di kode HTML!", "error");
+                return null;
+            }
+
+            try {
+                let url = SCRIPT_URL;
+                let options = {};
+
+                if (method === 'GET') {
+                    url += `?action=${action}`;
+                } else {
+                    options = {
+                        method: 'POST',
+                        body: JSON.stringify({ action: action, data: payload })
+                    };
+                }
+
+                const response = await fetch(url, options);
+                const result = await response.json();
+                return result;
+            } catch (error) {
+                console.error("API Error:", error);
+                showToast("Terjadi kesalahan jaringan atau CORS.", "error");
+                return null;
+            }
+        }
+
+        async function initSystem() {
+            showLoader("Menyiapkan sistem...");
+            const resInit = await fetchAPI('init');
+            const resId = await fetchAPI('getIdentity');
+            
+            if (resId && resId.status === 'success') {
+                appData.identitas = resId.data;
+                populateIdentitasForm(resId.data);
+            }
+            hideLoader();
+        }
+
+        // --- Form Identitas ---
+
+        function populateIdentitasForm(data) {
+            document.getElementById('id_sekolah').value = data.namaSekolah;
+            document.getElementById('id_kabkota').value = data.kabKota;
+            document.getElementById('id_tahun').value = data.tahunAjaran;
+            document.getElementById('id_semester').value = data.semester;
+            document.getElementById('id_kepsek').value = data.namaKepsek;
+            document.getElementById('id_nipkepsek').value = data.nipKepsek;
+            document.getElementById('id_walikelas').value = data.namaWaliKelas;
+            document.getElementById('id_nipwalikelas').value = data.nipWaliKelas;
+        }
+
+        async function saveIdentitas(e) {
+            e.preventDefault();
+            const data = {
+                namaSekolah: document.getElementById('id_sekolah').value,
+                kabKota: document.getElementById('id_kabkota').value,
+                tahunAjaran: document.getElementById('id_tahun').value,
+                semester: document.getElementById('id_semester').value,
+                namaKepsek: document.getElementById('id_kepsek').value,
+                nipKepsek: document.getElementById('id_nipkepsek').value,
+                namaWaliKelas: document.getElementById('id_walikelas').value,
+                nipWaliKelas: document.getElementById('id_nipwalikelas').value
+            };
+
+            showLoader("Menyimpan Identitas...");
+            const res = await fetchAPI('saveIdentity', data, 'POST');
+            hideLoader();
+
+            if (res && res.status === 'success') {
+                appData.identitas = data;
+                showToast("Identitas berhasil disimpan!", "success");
+            }
+        }
+
+        // --- Form Jurnal ---
+        
+        function formatTglDisplay() {
+            const inputTgl = document.getElementById('jur_tgl').value;
+            if(!inputTgl) return;
+            const tgl = new Date(inputTgl);
+            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            const formatted = new Intl.DateTimeFormat('id-ID', options).format(tgl);
+            document.getElementById('jur_tgl_display').innerText = formatted;
+        }
+
+        async function saveJurnal(e) {
+            e.preventDefault();
+            
+            const inputTgl = document.getElementById('jur_tgl').value;
+            const tglObj = new Date(inputTgl);
+            const tglFormat = new Intl.DateTimeFormat('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(tglObj);
+
+            const data = {
+                id: document.getElementById('jur_id').value, // Kosong jika baru, terisi jika edit
+                tglAsli: inputTgl,
+                tglFormat: tglFormat,
+                kelas: document.getElementById('jur_kelas').value,
+                jamKe: document.getElementById('jur_jam').value,
+                mapel: document.getElementById('jur_mapel').value,
+                materi: document.getElementById('jur_materi').value,
+                uraian: document.getElementById('jur_uraian').value,
+                refleksi: document.getElementById('jur_refleksi').value,
+                absensi: document.getElementById('jur_absensi').value
+            };
+
+            showLoader("Menyimpan Jurnal...");
+            const res = await fetchAPI('saveJournal', data, 'POST');
+            hideLoader();
+
+            if (res && res.status === 'success') {
+                showToast("Data jurnal berhasil disimpan!", "success");
+                resetFormJurnal();
+                // Jika sedang edit, kembalikan ke tab rekap
+                if (data.id) switchTab('rekap');
+            }
+        }
+
+        function resetFormJurnal() {
+            document.getElementById('form-jurnal').reset();
+            document.getElementById('jur_id').value = "";
+            document.getElementById('jur_tgl').valueAsDate = new Date();
+            formatTglDisplay();
+            
+            document.getElementById('form-jurnal-title').innerHTML = '<i class="fas fa-pen-to-square text-blue-600 mr-2"></i>Isi Jurnal Baru';
+            document.getElementById('btn-batal-edit').classList.add('hidden');
+        }
+
+        function editJurnal(id) {
+            const jurnal = appData.jurnals.find(j => j.id.toString() === id.toString());
+            if (!jurnal) return;
+
+            document.getElementById('jur_id').value = jurnal.id;
+            document.getElementById('jur_tgl').value = jurnal.tglAsli;
+            formatTglDisplay();
+            document.getElementById('jur_kelas').value = jurnal.kelas || '';
+            document.getElementById('jur_jam').value = jurnal.jamKe;
+            document.getElementById('jur_mapel').value = jurnal.mapel;
+            document.getElementById('jur_materi').value = jurnal.materi;
+            document.getElementById('jur_uraian').value = jurnal.uraian;
+            document.getElementById('jur_refleksi').value = jurnal.refleksi;
+            document.getElementById('jur_absensi').value = jurnal.absensi;
+
+            document.getElementById('form-jurnal-title').innerHTML = '<i class="fas fa-edit text-orange-500 mr-2"></i>Edit Jurnal';
+            document.getElementById('btn-batal-edit').classList.remove('hidden');
+
+            switchTab('jurnal');
+            showToast("Silakan perbarui data jurnal Anda.", "success");
+        }
+
+        // --- Rekap Jurnal ---
+
+        async function loadRekap() {
+            showLoader("Memuat Rekap Jurnal...");
+            const res = await fetchAPI('getJournals');
+            hideLoader();
+
+            if (res && res.status === 'success') {
+                appData.jurnals = res.data;
+                renderTable();
+            } else {
+                document.getElementById('table-rekap-body').innerHTML = `<tr><td colspan="6" class="text-center py-4 text-red-500">Gagal memuat data.</td></tr>`;
+            }
+        }
+
+        function resetFilter() {
+            document.getElementById('filter_start').value = "";
+            document.getElementById('filter_end').value = "";
+            renderTable();
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('table-rekap-body');
+            tbody.innerHTML = "";
+
+            const startStr = document.getElementById('filter_start').value;
+            const endStr = document.getElementById('filter_end').value;
+
+            let filtered = appData.jurnals;
+
+            // Logika Filter Tanggal
+            if (startStr && endStr) {
+                const start = new Date(startStr).getTime();
+                const end = new Date(endStr).setHours(23, 59, 59, 999); // Akhir hari
+                filtered = filtered.filter(j => {
+                    const jDate = new Date(j.tglAsli).getTime();
+                    return jDate >= start && jDate <= end;
+                });
+            }
+            
+            // Urutkan dari terlama ke terbaru untuk tabel rekap (opsional, prompt minta dari lama ke baru)
+            filtered.sort((a,b) => new Date(a.tglAsli) - new Date(b.tglAsli));
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-gray-400">Tidak ada data jurnal pada rentang waktu ini.</td></tr>`;
+                return;
+            }
+
+            filtered.forEach(j => {
+                const tr = document.createElement('tr');
+                tr.className = "bg-white border-b hover:bg-gray-50";
+                tr.innerHTML = `
+                    <td class="px-4 py-3 font-medium text-gray-900">${j.tglFormat}</td>
+                    <td class="px-4 py-3">${j.kelas || '-'}</td>
+                    <td class="px-4 py-3">${j.jamKe}</td>
+                    <td class="px-4 py-3">${j.mapel}</td>
+                    <td class="px-4 py-3 truncate max-w-[150px]" title="${j.materi}">${j.materi}</td>
+                    <td class="px-4 py-3 truncate max-w-[200px]" title="${j.uraian}">${j.uraian}</td>
+                    <td class="px-4 py-3 text-center">
+                        <button onclick="editJurnal('${j.id}')" class="text-orange-500 hover:bg-orange-100 p-1.5 rounded mr-1 transition" title="Edit"><i class="fas fa-pencil-alt"></i></button>
+                        <button onclick="confirmDelete('${j.id}')" class="text-red-500 hover:bg-red-100 p-1.5 rounded transition" title="Hapus"><i class="fas fa-trash-alt"></i></button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // --- Hapus Jurnal ---
+        
+        function confirmDelete(id) {
+            deleteTargetId = id;
+            const modal = document.getElementById('modal-delete');
+            const content = document.getElementById('modal-delete-content');
+            modal.classList.remove('hidden');
+            // Trigger animation
+            setTimeout(() => {
+                content.classList.remove('scale-95', 'opacity-0');
+                content.classList.add('scale-100', 'opacity-100');
+            }, 10);
+            
+            document.getElementById('btn-confirm-delete').onclick = () => executeDelete();
+        }
+
+        function closeModalDelete() {
+            const modal = document.getElementById('modal-delete');
+            const content = document.getElementById('modal-delete-content');
+            content.classList.remove('scale-100', 'opacity-100');
+            content.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => { modal.classList.add('hidden'); }, 300);
+            deleteTargetId = null;
+        }
+
+        async function executeDelete() {
+            closeModalDelete();
+            if(!deleteTargetId) return;
+
+            showLoader("Menghapus data...");
+            const res = await fetchAPI('deleteJournal', { id: deleteTargetId }, 'POST');
+            hideLoader();
+
+            if (res && res.status === 'success') {
+                showToast("Data berhasil dihapus.", "success");
+                loadRekap(); // Refresh tabel
+            }
+        }
+
+        // --- Cetak Rekap ---
+        
+        function printRekap() {
+            if(!appData.identitas) {
+                showToast("Silakan isi dan simpan Identitas Sekolah terlebih dahulu!", "error");
+                switchTab('identitas');
+                return;
+            }
+            if(appData.jurnals.length === 0) {
+                showToast("Tampilkan data rekap terlebih dahulu sebelum mencetak.", "error");
+                return;
+            }
+
+            // Siapkan Data Header Cetak (Perbaikan: p_kabkota telah dihapus sesuai permintaan)
+            document.getElementById('p_namasekolah').innerText = appData.identitas.namaSekolah;
+            document.getElementById('p_namaguru').innerText = appData.identitas.namaWaliKelas;
+            document.getElementById('p_tahun').innerText = appData.identitas.tahunAjaran;
+            document.getElementById('p_semester').innerText = appData.identitas.semester;
+
+            // Tanda Tangan
+            document.getElementById('p_ttd_kepsek').innerText = appData.identitas.namaKepsek;
+            document.getElementById('p_ttd_nipkepsek').innerText = appData.identitas.nipKepsek;
+            document.getElementById('p_ttd_lokasi').innerText = appData.identitas.kabKota;
+            
+            const now = new Intl.DateTimeFormat('id-ID', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date());
+            document.getElementById('p_ttd_tgl').innerText = now;
+            
+            document.getElementById('p_ttd_guru').innerText = appData.identitas.namaWaliKelas;
+            document.getElementById('p_ttd_nipguru').innerText = appData.identitas.nipWaliKelas;
+
+            // Siapkan Tabel Cetak (Ambil dari baris yang terlihat di HTML/Telah di filter)
+            const printBody = document.getElementById('p_table_body');
+            printBody.innerHTML = "";
+            
+            const startStr = document.getElementById('filter_start').value;
+            const endStr = document.getElementById('filter_end').value;
+            let filtered = appData.jurnals;
+            if (startStr && endStr) {
+                const start = new Date(startStr).getTime();
+                const end = new Date(endStr).setHours(23, 59, 59, 999);
+                filtered = filtered.filter(j => {
+                    const jDate = new Date(j.tglAsli).getTime();
+                    return jDate >= start && jDate <= end;
+                });
+            }
+            filtered.sort((a,b) => new Date(a.tglAsli) - new Date(b.tglAsli));
+
+            filtered.forEach((j, index) => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="text-center">${index + 1}</td>
+                    <td>${j.tglFormat}</td>
+                    <td class="text-center">${j.kelas || '-'}</td>
+                    <td class="text-center">${j.jamKe}</td>
+                    <td>${j.mapel}</td>
+                    <td>${j.materi.replace(/\n/g, '<br>')}</td>
+                    <td>${j.uraian.replace(/\n/g, '<br>')}</td>
+                    <td>${j.absensi || '-'}</td>
+                    <td>${j.refleksi || '-'}</td>
+                `;
+                printBody.appendChild(tr);
+            });
+
+            // Eksekusi Print Browser
+            window.print();
+        }
+
+        // --- UI Interactions ---
+
+        function switchTab(tabId) {
+            // Sembunyikan semua section
+            document.getElementById('sec-identitas').classList.add('hidden');
+            document.getElementById('sec-jurnal').classList.add('hidden');
+            document.getElementById('sec-rekap').classList.add('hidden');
+
+            // Tampilkan section terpilih
+            document.getElementById(`sec-${tabId}`).classList.remove('hidden');
+
+            // Update style navigasi
+            const navs = ['identitas', 'jurnal', 'rekap'];
+            navs.forEach(nav => {
+                const btn = document.getElementById(`nav-${nav}`);
+                if(nav === tabId) {
+                    btn.classList.replace('text-slate-300', 'text-white');
+                    btn.classList.replace('hover:bg-slate-700', 'bg-blue-600');
+                    btn.classList.add('bg-blue-600');
+                } else {
+                    btn.classList.replace('text-white', 'text-slate-300');
+                    btn.classList.replace('bg-blue-600', 'hover:bg-slate-700');
+                    btn.classList.remove('bg-blue-600');
+                }
+            });
+
+            // Specific action per tab
+            if (tabId === 'rekap' && appData.jurnals.length === 0) {
+                loadRekap();
+            }
+
+            // Tutup sidebar di mobile
+            if(window.innerWidth < 768) {
+                toggleSidebar();
+            }
+        }
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('sidebar-overlay');
+            
+            if (sidebar.classList.contains('-translate-x-full')) {
+                sidebar.classList.remove('-translate-x-full');
+                overlay.classList.remove('hidden');
+            } else {
+                sidebar.classList.add('-translate-x-full');
+                overlay.classList.add('hidden');
+            }
+        }
+
+        // --- Utilities (Loader & Toast) ---
+
+        function showLoader(text = "Memproses...") {
+            document.getElementById('loader-text').innerText = text;
+            document.getElementById('loader').style.display = 'flex';
+        }
+
+        function hideLoader() {
+            document.getElementById('loader').style.display = 'none';
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            
+            const icon = type === 'success' ? '<i class="fas fa-check-circle text-xl"></i>' : '<i class="fas fa-exclamation-circle text-xl"></i>';
+            
+            toast.innerHTML = `${icon} <span class="font-medium text-sm">${message}</span>`;
+            container.appendChild(toast);
+
+            // Animate in
+            setTimeout(() => toast.classList.add('show'), 10);
+
+            // Remove after 3 seconds
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
